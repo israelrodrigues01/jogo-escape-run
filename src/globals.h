@@ -12,4 +12,11 @@
 #define FORCA_PULO 5.0f
 #define VELOCIDADE_ANDAR 3.0f
 
+// Velocidade de queda das plataformas depois que o jogador passa
+
+#define VELOCIDADE_QUEDA_RASTRO 3.3f
+
+// Velocidade de queda da plataforma-armadilha quando o jogador passa
+#define VELOCIDADE_QUEDA_ARMADILHA 8.0f
+
 #endif

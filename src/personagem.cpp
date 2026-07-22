@@ -30,7 +30,7 @@ void inicializarPersonagem(Personagem *p, float x, float y, float z)
     p->z = z;
     p->velocidadeY = 0.0f;
     p->noChao = false;
-    p->direcaoGraus = 0.0f;
+    p->direcaoGraus = 90.0f;// alterei para 90 graus para que o personagem ja comece olhando para plataforma e nao de lado como estava    
     p->faseAnimacao = 0.0f;
     p->andando = false;
 }
@@ -87,7 +87,9 @@ static void desenharMembro(float offsetX, float origemY, float anguloBalanco, fl
     // porque glScalef/glutSolidCube desenha centrado na origem.
     glTranslatef(0.0f, -MEMBRO_COMPRIMENTO / 2.0f, 0.0f);
 
-    glColor3f(r, g, b);
+    GLfloat material[] = {r, g, b, 1.0f};
+    glMaterialfv(GL_FRONT, GL_AMBIENT_AND_DIFFUSE, material);
+
     glPushMatrix();
     glScalef(MEMBRO_ESPESSURA, MEMBRO_COMPRIMENTO, MEMBRO_ESPESSURA);
     glutSolidCube(1.0f);
@@ -113,7 +115,11 @@ void desenharPersonagem(const Personagem *p)
 
     // --- TRONCO (peça raiz) ---
     glPushMatrix();
-    glColor3f(0.0f, 0.0f, 0.0f); // preto
+
+    GLfloat pretoTronco[] = {0.0f, 0.0f, 0.0f, 1.0f};
+    glMaterialfv(GL_FRONT, GL_AMBIENT_AND_DIFFUSE, pretoTronco);
+
+
     glTranslatef(0.0f, TRONCO_ALTURA / 2.0f, 0.0f);
     glPushMatrix();
     glScalef(TRONCO_LARGURA, TRONCO_ALTURA, TRONCO_PROFUNDIDADE);
@@ -123,7 +129,9 @@ void desenharPersonagem(const Personagem *p)
 
     // --- CABEÇA (esfera, filha do tronco) ---
     glPushMatrix();
-    glColor3f(0.0f, 0.0f, 0.0f); // preto
+
+    glMaterialfv(GL_FRONT, GL_AMBIENT_AND_DIFFUSE, pretoTronco);
+
     glTranslatef(0.0f, TRONCO_ALTURA + CABECA_RAIO, 0.0f);
     glutSolidSphere(CABECA_RAIO, 16, 16);
     glPopMatrix();
