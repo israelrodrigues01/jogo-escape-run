@@ -11,13 +11,23 @@
 enum TipoComportamento {
     ESTATICO,
     ARMADILHA,
-    DOMINO
+    DOMINO,
+    QUEDA_ATRASADA
+};
+
+enum EstadoTile {
+    ESTAVEL,
+    ACIONADO,
+    CAINDO,
+    CAIDO
 };
 
 struct Tile
 {
     float x, y, z;  // posição central do tile no mundo
     TipoComportamento tipo; // O tile agora define seu próprio comportamento
+    EstadoTile estado;
+    float tempoAcionado;
 };
 
 // O mapa é uma lista de tiles. Usamos std::vector em vez de
@@ -26,8 +36,14 @@ struct Tile
 extern std::vector<Tile> mapaAtual;
 
 void atualizarComportamentoTiles(float deltaTempo, float jogadorX);
-// Monta a fase 1 (exemplo simples com 1 armadilha escondida)
+// Monta as fases do jogo
 void carregarFase1();
+void carregarFaseBlocosCaindo();
+void carregarFaseControlesInvertidos();
+void carregarFaseQuatro();
+void carregarFasePadraoEnganoso();
+void carregarFasePortal();
+void carregarFasePlataformasAlternadas();
 
 // Desenha todos os tiles do mapa atual
 void desenharMapa();
@@ -39,6 +55,9 @@ void desenharMapa();
 // para permitir o efeito de "revelar" a armadilha só ao pisar.
 int tileSobPersonagem(float px, float py, float pz);
 
+int tileAbaixoPersonagem(float px, float py, float pz);
+
 void definirTexturaTile(const char* caminhoArquivo);
+void liberarTexturaTile();
 
 #endif

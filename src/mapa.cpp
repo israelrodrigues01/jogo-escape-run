@@ -12,6 +12,18 @@ std::vector<Tile> mapaAtual;
 // Textura aplicada a todos os tiles do mapa (nullptr = usa cor sólida)
 static Textura* TexturaTile = nullptr;
 
+static Tile criarTile(float x, TipoComportamento tipo)
+{
+    Tile t;
+    t.x = x;
+    t.y = 0.0f;
+    t.z = 0.0f;
+    t.tipo = tipo;
+    t.estado = ESTAVEL;
+    t.tempoAcionado = 0.0f;
+    return t;
+}
+
 void definirTexturaTile(const char* caminhoArquivo)
 {
     if (TexturaTile != nullptr)
@@ -30,6 +42,12 @@ void definirTexturaTile(const char* caminhoArquivo)
         // Carregamento falhou: descarta e mantém o mapa com cor sólida
         delete novo;
     }
+}
+
+void liberarTexturaTile()
+{
+    delete TexturaTile;
+    TexturaTile = nullptr;
 }
 
 // -----------------------------------------------------------
@@ -99,6 +117,24 @@ void atualizarComportamentoTiles(float deltaTempo, float jogadorX) {
                 if (jogadorX > t.x && (jogadorX - t.x) > 0.26f)
                     t.y -= VELOCIDADE_QUEDA_RASTRO * deltaTempo;
                 break;
+            case QUEDA_ATRASADA:
+                if (t.estado == ESTAVEL && fabs(jogadorX - t.x) < 0.40f)
+                    t.estado = ACIONADO;
+
+                if (t.estado == ACIONADO)
+                {
+                    t.tempoAcionado += deltaTempo;
+                    if (t.tempoAcionado >= 0.45f)
+                        t.estado = CAINDO;
+                }
+
+                if (t.estado == CAINDO)
+                {
+                    t.y -= VELOCIDADE_QUEDA_RASTRO * deltaTempo;
+                    if (t.y < -10.0f)
+                        t.estado = CAIDO;
+                }
+                break;
             case ESTATICO:
             default:
                 break;
@@ -110,34 +146,69 @@ void carregarFase1()
 {
     mapaAtual.clear();
 
-    // Chão inicial — sequência de tiles seguros para começar
-    for (int i = -3; i < 10; i++) // coloquei para a plataforma iniciar em -3 em x npara ficar maior
+    for (int i = -3; i < 13; i++)
+        mapaAtual.push_back(criarTile((float)i * TILE_SIZE,
+                                      (i == 11) ? ARMADILHA : ESTATICO));
+}
+
+void carregarFaseBlocosCaindo()
+{
+    mapaAtual.clear();
+
+    for (int i = -3; i < 13; i++)
+        mapaAtual.push_back(criarTile((float)i * TILE_SIZE,
+                                      (i == 12) ? ESTATICO : DOMINO));
+}
+
+void carregarFaseControlesInvertidos()
+{
+    mapaAtual.clear();
+
+    for (int i = -3; i < 13; i++)
+        mapaAtual.push_back(criarTile((float)i * TILE_SIZE, ESTATICO));
+}
+
+void carregarFaseQuatro()
+{
+    mapaAtual.clear();
+
+    for (int i = -3; i < 13; i++)
+        mapaAtual.push_back(criarTile((float)i * TILE_SIZE,
+                                      (i == -1) ? ARMADILHA : ESTATICO));
+}
+
+void carregarFasePadraoEnganoso()
+{
+    mapaAtual.clear();
+
+    for (int i = -3; i < 13; i++)
     {
-        Tile t;
-        t.x = (float)i * TILE_SIZE;
-        t.y = 0.0f;
-        t.z = 0.0f;
-        t.tipo = DOMINO;
-        mapaAtual.push_back(t);
+        TipoComportamento tipo = ESTATICO;
+        if (i >= -2 && i <= 5)
+            tipo = QUEDA_ATRASADA;
+        if (i == 7)
+            tipo = QUEDA_ATRASADA;
+
+        mapaAtual.push_back(criarTile((float)i * TILE_SIZE, tipo));
     }
+}
 
-    // A ARMADILHA: parece uma plataforma normal, mas é falsa.
-    // Visualmente idêntica às outras — só a flag muda.
-    Tile armadilha;
-    armadilha.x = 10.0f * TILE_SIZE;
-    armadilha.y = 0.0f;
-    armadilha.z = 0.0f;
-    armadilha.tipo = ARMADILHA;
-    mapaAtual.push_back(armadilha);
+void carregarFasePortal()
+{
+    carregarFaseQuatro();
+}
 
-    // Continuação segura depois da armadilha
-    for (int i = 11; i < 13; i++) // coloquei para ir ate 13 para ficar maior a plataforma
+void carregarFasePlataformasAlternadas()
+{
+    mapaAtual.clear();
+
+    for (int i = -3; i < 13; i++)
     {
-        Tile t;
-        t.x = (float)i * TILE_SIZE;
-        t.y = 0.0f;
-        t.z = 0.0f;
-        t.tipo = ESTATICO;
+        Tile t = criarTile((float)i * TILE_SIZE, ESTATICO);
+
+        if (i >= -2 && i <= 8)
+            t.z = ((i + 3) % 2 == 0) ? -1.10f : 1.10f;
+
         mapaAtual.push_back(t);
     }
 }
@@ -204,16 +275,16 @@ int tileSobPersonagem(float px, float py, float pz)
     // Paint (pickArea) — só que aqui é um teste de caixa (AABB)
     // em vez de ray casting, porque o tile é um retângulo alinhado
     // aos eixos, então a checagem fica mais simples.
-    const float multiplicadorLargura = 1.7f;
-    const float metadeTile = (TILE_SIZE * multiplicadorLargura) / 2.0f;
+    const float metadeTileX = TILE_SIZE / 2.0f;
+    const float metadeTileZ = (TILE_SIZE * 1.7f) / 2.0f;
     const float tolerancia = 0.05f; // margem para detectar "logo acima"
 
     for (size_t i = 0; i < mapaAtual.size(); i++)
     {
         const Tile &t = mapaAtual[i];
 
-        bool dentroX = (px >= t.x - metadeTile) && (px <= t.x + metadeTile);
-        bool dentroZ = (pz >= t.z - metadeTile) && (pz <= t.z + metadeTile);
+        bool dentroX = (px >= t.x - metadeTileX) && (px <= t.x + metadeTileX);
+        bool dentroZ = (pz >= t.z - metadeTileZ) && (pz <= t.z + metadeTileZ);
 
         // Considera "sobre o tile" se está logo acima da superfície dele
         float topoTile = t.y + 0.1f; // metade da altura do tile (0.2f/2)
@@ -228,4 +299,31 @@ int tileSobPersonagem(float px, float py, float pz)
     }
 
     return -1;
+}
+
+int tileAbaixoPersonagem(float px, float py, float pz)
+{
+    const float metadeX = TILE_SIZE / 2.0f;
+    const float metadeZ = (TILE_SIZE * 1.7f) / 2.0f;
+    const float posicaoDosPes = py - 0.5f;
+    int indiceMaisProximo = -1;
+    float maiorAltura = -1000.0f;
+
+    for (size_t i = 0; i < mapaAtual.size(); i++)
+    {
+        const Tile &t = mapaAtual[i];
+        float topoTile = t.y + 0.1f;
+        bool dentroX = (px >= t.x - metadeX) && (px <= t.x + metadeX);
+        bool dentroZ = (pz >= t.z - metadeZ) && (pz <= t.z + metadeZ);
+        bool abaixo = topoTile <= posicaoDosPes + 0.05f;
+        bool proximo = posicaoDosPes - topoTile <= 3.0f;
+
+        if (dentroX && dentroZ && abaixo && proximo && topoTile > maiorAltura)
+        {
+            maiorAltura = topoTile;
+            indiceMaisProximo = (int)i;
+        }
+    }
+
+    return indiceMaisProximo;
 }

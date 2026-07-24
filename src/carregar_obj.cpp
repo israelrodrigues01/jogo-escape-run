@@ -57,14 +57,12 @@ bool ModeloOBJ::carregar(const std::string& caminho) {
             temNormais = true;
         }
         else if (tipo == "f") {
-            // Lê todos os vértices da face na linha atual (suporta 3, 4 ou mais)
             std::vector<std::string> verticesFaceTokens;
             std::string token;
             while (ss >> token) {
                 verticesFaceTokens.push_back(token);
             }
 
-            // Triangula a face automaticamente usando um leque de triângulos (Triangle Fan)
             for (size_t i = 1; i < verticesFaceTokens.size() - 1; ++i) {
                 std::string verticesTriangulo[3] = {
                     verticesFaceTokens[0],
@@ -119,7 +117,6 @@ void ModeloOBJ::desenhar() const {
         const auto& v2 = verticesFinais[i+2];
 
         if (!temNormais) {
-            // normal calculada pelo produto vetorial das arestas
             Vetor3D a = {v1.posicao.x - v0.posicao.x, v1.posicao.y - v0.posicao.y, v1.posicao.z - v0.posicao.z};
             Vetor3D b = {v2.posicao.x - v0.posicao.x, v2.posicao.y - v0.posicao.y, v2.posicao.z - v0.posicao.z};
             glNormal3f(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x);

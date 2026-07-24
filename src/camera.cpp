@@ -10,6 +10,7 @@
 static const float CAM_SENSIBILIDADE = 0.4f;
 static const float CAM_ANGULO_VERTICAL_MIN = 5.0f;
 static const float CAM_ANGULO_VERTICAL_MAX = 80.0f;
+static float proporcaoJanela = (float)WINDOW_WIDTH / (float)WINDOW_HEIGHT;
 
 void inicializarCamera(Camera *cam)
 {
@@ -29,11 +30,26 @@ void orbitarCamera(Camera *cam, int deltaX, int deltaY)
         cam->anguloVertical = CAM_ANGULO_VERTICAL_MAX;
 }
 
+void redimensionarCamera(int largura, int altura)
+{
+    if (altura <= 0)
+        altura = 1;
+
+    proporcaoJanela = (float)largura / (float)altura;
+    glViewport(0, 0, largura, altura);
+
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluPerspective(60.0, proporcaoJanela, 0.1, 1000.0);
+
+    glMatrixMode(GL_MODELVIEW);
+}
+
 void aplicarCamera(const Camera *cam, const Personagem *alvo)
 {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(60.0, (double)WINDOW_WIDTH / WINDOW_HEIGHT, 0.1, 1000.0);
+    gluPerspective(60.0, proporcaoJanela, 0.1, 1000.0);
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -41,8 +57,6 @@ void aplicarCamera(const Camera *cam, const Personagem *alvo)
     float anguloHRad = cam->anguloHorizontal * (float)(M_PI / 180.0);
     float anguloVRad = cam->anguloVertical * (float)(M_PI / 180.0);
 
-    // Se o jogador cair abaixo de -1.0, a câmera trava aqui e não
-    // acompanha a queda — evita "afundar" a visão até reiniciar a fase
     float yReferencia = alvo->y;
     if (yReferencia < -1.0f)
         yReferencia = -1.0f;

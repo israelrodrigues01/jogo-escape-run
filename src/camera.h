@@ -5,14 +5,16 @@
 
 struct Camera
 {
-    float anguloHorizontal; // graus, em torno do eixo Y
-    float anguloVertical;   // graus, de 0  até 90 
-    float distancia;        // distância da câmera até o alvo
+    float anguloHorizontal;
+    float anguloVertical;  
+    float distancia;       
 };
 
 void inicializarCamera(Camera *cam);
 
 void orbitarCamera(Camera *cam, int deltaX, int deltaY);
+
+void redimensionarCamera(int largura, int altura);
 
 void aplicarCamera(const Camera *cam, const Personagem *alvo);
 

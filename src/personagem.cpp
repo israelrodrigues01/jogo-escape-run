@@ -23,6 +23,18 @@ static const float MEMBRO_ESPESSURA = 0.12f;
 static const float AMPLITUDE_BALANCO = 35.0f; // graus máximos de balanço
 static const float VELOCIDADE_ANIMACAO = 6.0f; // velocidade da fase
 
+static void aplicarMaterialPersonagem(float r, float g, float b)
+{
+    GLfloat ambiente[] = {r * 0.35f, g * 0.35f, b * 0.35f, 1.0f};
+    GLfloat difuso[] = {r, g, b, 1.0f};
+    GLfloat especular[] = {0.25f, 0.25f, 0.25f, 1.0f};
+
+    glMaterialfv(GL_FRONT, GL_AMBIENT, ambiente);
+    glMaterialfv(GL_FRONT, GL_DIFFUSE, difuso);
+    glMaterialfv(GL_FRONT, GL_SPECULAR, especular);
+    glMateriali(GL_FRONT, GL_SHININESS, 24);
+}
+
 void inicializarPersonagem(Personagem *p, float x, float y, float z)
 {
     p->x = x;
@@ -87,8 +99,7 @@ static void desenharMembro(float offsetX, float origemY, float anguloBalanco, fl
     // porque glScalef/glutSolidCube desenha centrado na origem.
     glTranslatef(0.0f, -MEMBRO_COMPRIMENTO / 2.0f, 0.0f);
 
-    GLfloat material[] = {r, g, b, 1.0f};
-    glMaterialfv(GL_FRONT, GL_AMBIENT_AND_DIFFUSE, material);
+    aplicarMaterialPersonagem(r, g, b);
 
     glPushMatrix();
     glScalef(MEMBRO_ESPESSURA, MEMBRO_COMPRIMENTO, MEMBRO_ESPESSURA);
@@ -116,8 +127,7 @@ void desenharPersonagem(const Personagem *p)
     // --- TRONCO (peça raiz) ---
     glPushMatrix();
 
-    GLfloat pretoTronco[] = {0.0f, 0.0f, 0.0f, 1.0f};
-    glMaterialfv(GL_FRONT, GL_AMBIENT_AND_DIFFUSE, pretoTronco);
+    aplicarMaterialPersonagem(0.08f, 0.20f, 0.42f);
 
 
     glTranslatef(0.0f, TRONCO_ALTURA / 2.0f, 0.0f);
@@ -130,7 +140,7 @@ void desenharPersonagem(const Personagem *p)
     // --- CABEÇA (esfera, filha do tronco) ---
     glPushMatrix();
 
-    glMaterialfv(GL_FRONT, GL_AMBIENT_AND_DIFFUSE, pretoTronco);
+    aplicarMaterialPersonagem(0.76f, 0.52f, 0.34f);
 
     glTranslatef(0.0f, TRONCO_ALTURA + CABECA_RAIO, 0.0f);
     glutSolidSphere(CABECA_RAIO, 16, 16);
@@ -138,13 +148,13 @@ void desenharPersonagem(const Personagem *p)
 
     // --- BRAÇOS (filhos do tronco, pivotam no ombro) ---
     float ombroY = TRONCO_ALTURA * 0.85f;
-    desenharMembro(-(TRONCO_LARGURA / 2.0f + MEMBRO_ESPESSURA / 2.0f), ombroY, anguloEsquerdo, 0.0f, 0.0f, 0.0f);
-    desenharMembro(+(TRONCO_LARGURA / 2.0f + MEMBRO_ESPESSURA / 2.0f), ombroY, anguloDireito, 0.0f, 0.0f, 0.0f);
+    desenharMembro(-(TRONCO_LARGURA / 2.0f + MEMBRO_ESPESSURA / 2.0f), ombroY, anguloEsquerdo, 0.76f, 0.52f, 0.34f);
+    desenharMembro(+(TRONCO_LARGURA / 2.0f + MEMBRO_ESPESSURA / 2.0f), ombroY, anguloDireito, 0.76f, 0.52f, 0.34f);
 
     // --- PERNAS (filhas do tronco, pivotam no quadril) ---
     float quadrilY = 0.0f;
-    desenharMembro(-(TRONCO_LARGURA / 4.0f), quadrilY, anguloDireito, 0.0f, 0.0f, 0.0f);
-    desenharMembro(+(TRONCO_LARGURA / 4.0f), quadrilY, anguloEsquerdo, 0.0f, 0.0f, 0.0f);
+    desenharMembro(-(TRONCO_LARGURA / 4.0f), quadrilY, anguloDireito, 0.12f, 0.12f, 0.14f);
+    desenharMembro(+(TRONCO_LARGURA / 4.0f), quadrilY, anguloEsquerdo, 0.12f, 0.12f, 0.14f);
 
     glPopMatrix();
 }

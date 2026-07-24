@@ -14,37 +14,223 @@
 #include <algorithm>
 #include <iostream>
 
-// Ponteiro para o estado atual. Existe só para permitir que
-// atualizarJogo() seja um callback livre de GLUT (assinatura
-// void(int), sem espaço para receber o EstadoJogo por parâmetro).
-// Definido em inicializarJogo(), usado por atualizarJogo().
 static EstadoJogo *jogoAtual = nullptr;
 
 bool faseVencida = false;
+static const int VIDAS_INICIAIS = 5;
 
-// -----------------------------------------------------------
-// Reinício de fase (ao cair em armadilha ou sair do mapa)
-// -----------------------------------------------------------
+static void carregarFaseAtual(EstadoJogo *jogo)
+{
+    faseVencida = false;
+    jogo->controlesInvertidos = (jogo->faseAtual == 3);
+    jogo->portalX = 12.0f;
+    jogo->portalZ = 0.0f;
+    jogo->portalTeletransportado = false;
+    reiniciarInput();
+
+    if (jogo->faseAtual == 1)
+        carregarFase1();
+    else if (jogo->faseAtual == 2)
+        carregarFaseBlocosCaindo();
+    else if (jogo->faseAtual == 3)
+        carregarFaseControlesInvertidos();
+    else if (jogo->faseAtual == 4)
+        carregarFaseQuatro();
+    else if (jogo->faseAtual == 5)
+        carregarFasePadraoEnganoso();
+    else if (jogo->faseAtual == 6)
+        carregarFasePortal();
+    else
+        carregarFasePlataformasAlternadas();
+
+    inicializarPersonagem(&jogo->jogador, -3.0f, 1.0f, 0.0f);
+}
+
+static void desenharSombraPersonagem(const Personagem *jogador)
+{
+    int indiceTile = tileAbaixoPersonagem(jogador->x, jogador->y, jogador->z);
+    if (indiceTile < 0)
+        return;
+
+    const Tile &tile = mapaAtual[indiceTile];
+    const float alturaPlano = tile.y + 0.102f;
+    const GLfloat plano[] = {0.0f, 1.0f, 0.0f, -alturaPlano};
+    GLfloat luz[4];
+    obterPosicaoLuz(luz);
+    GLfloat matrizSombra[16];
+    GLfloat produto = plano[0] * luz[0] + plano[1] * luz[1] +
+                       plano[2] * luz[2] + plano[3] * luz[3];
+
+    for (int coluna = 0; coluna < 4; coluna++)
+    {
+        for (int linha = 0; linha < 4; linha++)
+        {
+            matrizSombra[coluna * 4 + linha] =
+                (linha == coluna ? produto : 0.0f) - luz[linha] * plano[coluna];
+        }
+    }
+
+    const double metadeX = TILE_SIZE / 2.0;
+    const double metadeZ = (TILE_SIZE * 1.7) / 2.0;
+    GLdouble limiteEsquerdo[] = {1.0, 0.0, 0.0, -(tile.x - metadeX)};
+    GLdouble limiteDireito[] = {-1.0, 0.0, 0.0, tile.x + metadeX};
+    GLdouble limiteTras[] = {0.0, 0.0, 1.0, -(tile.z - metadeZ)};
+    GLdouble limiteFrente[] = {0.0, 0.0, -1.0, tile.z + metadeZ};
+
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT |
+                 GL_LIGHTING_BIT | GL_TEXTURE_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT);
+
+    glClipPlane(GL_CLIP_PLANE0, limiteEsquerdo);
+    glClipPlane(GL_CLIP_PLANE1, limiteDireito);
+    glClipPlane(GL_CLIP_PLANE2, limiteTras);
+    glClipPlane(GL_CLIP_PLANE3, limiteFrente);
+    glEnable(GL_CLIP_PLANE0);
+    glEnable(GL_CLIP_PLANE1);
+    glEnable(GL_CLIP_PLANE2);
+    glEnable(GL_CLIP_PLANE3);
+
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1.0f, -1.0f);
+    glColor4f(0.08f, 0.08f, 0.08f, 0.35f);
+
+    glPushMatrix();
+    glMultMatrixf(matrizSombra);
+    desenharPersonagem(jogador);
+    glPopMatrix();
+
+    glDepthMask(GL_TRUE);
+    glPopAttrib();
+}
+
+static void desenharInterface(const EstadoJogo *jogo)
+{
+    std::string titulo;
+    if (jogo->faseAtual == 1)
+        titulo = "FASE 1 - NUNCA ACREDITE NO CAMINHO FACIL";
+    else if (jogo->faseAtual == 2)
+        titulo = "FASE 2 - NAO OLHE PARA TRAS";
+    else if (jogo->faseAtual == 3)
+        titulo = "FASE 3 - NEM TUDO E O QUE PARECE";
+    else if (jogo->faseAtual == 4)
+        titulo = "FASE 4 - UM PASSO DE CADA VEZ";
+    else if (jogo->faseAtual == 5)
+        titulo = "FASE 5 - APRENDA A DESCONFIAR";
+    else if (jogo->faseAtual == 6)
+        titulo = "FASE 6 - O FIM PODE SER O COMECO";
+    else
+        titulo = "FASE 7 - MANTENHA O RITMO, ESSA SERA SUA ULTIMA FASE";
+
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT |
+                 GL_TEXTURE_BIT | GL_COLOR_BUFFER_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_DEPTH_TEST);
+
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0.0, viewport[2], 0.0, viewport[3]);
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    glColor3f(0.0f, 0.0f, 0.0f);
+    glRasterPos2i(21, viewport[3] - 31);
+    for (char c : titulo)
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glRasterPos2i(20, viewport[3] - 30);
+    for (char c : titulo)
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+
+    std::string vidas = "VIDAS: " + std::to_string(jogo->vidas);
+    int larguraVidas = 0;
+    for (char c : vidas)
+        larguraVidas += glutBitmapWidth(GLUT_BITMAP_HELVETICA_18, c);
+
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glRasterPos2i(viewport[2] - larguraVidas - 20, viewport[3] - 30);
+    for (char c : vidas)
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+
+    if (faseVencida || jogo->vidas <= 0)
+    {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(0.0f, 0.0f, 0.0f, 0.78f);
+        glBegin(GL_QUADS);
+            glVertex2i(viewport[2] / 2 - 260, viewport[3] / 2 - 90);
+            glVertex2i(viewport[2] / 2 + 260, viewport[3] / 2 - 90);
+            glVertex2i(viewport[2] / 2 + 260, viewport[3] / 2 + 90);
+            glVertex2i(viewport[2] / 2 - 260, viewport[3] / 2 + 90);
+        glEnd();
+
+        std::string mensagem = faseVencida ? "VOCE VENCEU!" : "GAME OVER";
+        std::string resumo = "MORTES: " + std::to_string(jogo->mortes);
+        std::string reinicio = "PRESSIONE R PARA JOGAR NOVAMENTE";
+        std::string linhas[] = {mensagem, resumo, reinicio};
+        int alturas[] = {35, 0, -35};
+
+        for (int i = 0; i < 3; i++)
+        {
+            int largura = 0;
+            for (char c : linhas[i])
+                largura += glutBitmapWidth(GLUT_BITMAP_HELVETICA_18, c);
+
+            glColor3f(1.0f, 1.0f, 1.0f);
+            glRasterPos2i(viewport[2] / 2 - largura / 2,
+                          viewport[3] / 2 + alturas[i]);
+            for (char c : linhas[i])
+                glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+        }
+    }
+
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glPopAttrib();
+}
+
 static void reiniciarFase(EstadoJogo *jogo)
 {
     jogo->mortes++;
-    carregarFase1(); // a armadilha volta ao lugar quando o jogador morre
-    inicializarPersonagem(&jogo->jogador, -3.0f, 1.0f, 0.0f);
-    printf("Voce morreu! Mortes: %d\n", jogo->mortes);
+    jogo->vidas--;
+
+    if (jogo->vidas > 0)
+        carregarFaseAtual(jogo);
+    else
+        reiniciarInput();
+
+    printf("Voce morreu! Vidas: %d\n", jogo->vidas);
 }
 
-// -----------------------------------------------------------
-// Desenho do portal (modelo OBJ importado)
-// -----------------------------------------------------------
-static void desenharPortal(const ModeloOBJ &modelo, Textura* tex)
+static void reiniciarJogoCompleto(EstadoJogo *jogo)
 {
-    if (!tex) return; //se a textura não foi carregada, não desenha
+    jogo->mortes = 0;
+    jogo->vidas = VIDAS_INICIAIS;
+    jogo->faseAtual = 1;
+    jogo->ultimoTempoMs = glutGet(GLUT_ELAPSED_TIME);
+    carregarFaseAtual(jogo);
+}
 
+static void desenharPortal(const ModeloOBJ &modelo, Textura* tex, float x, float z)
+{
+    if (!tex) return; 
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glPushMatrix();
 
-    // LIGA A TEXTURA
-    tex->use();
+        tex->use();
 
     glDisable(GL_COLOR_MATERIAL);
 
@@ -61,31 +247,29 @@ static void desenharPortal(const ModeloOBJ &modelo, Textura* tex)
     glMaterialfv(GL_FRONT, GL_SPECULAR, especularPortal);
     glMateriali(GL_FRONT, GL_SHININESS, 10);
 
-    glTranslatef(12.0f, 0.1f, 0.0f - 0.10f);
+    glTranslatef(x, 0.1f, z - 0.10f);
     glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
     glScalef(0.6f, 0.6f, 0.6f);
 
-    // Desenha o modelo 3D aplicando a textura por cima
     modelo.desenhar();
 
     glPopMatrix();
     glPopAttrib();
 }
 
-// -----------------------------------------------------------
-// Inicialização
-// -----------------------------------------------------------
 void inicializarJogo(EstadoJogo *jogo)
 {
     jogoAtual = jogo;
 
+    jogo->texturaPortal = nullptr;
     jogo->mortes = 0;
+    jogo->vidas = VIDAS_INICIAIS;
+    jogo->faseAtual = 1;
     jogo->ultimoTempoMs = glutGet(GLUT_ELAPSED_TIME);
 
-    carregarFase1();
+    carregarFaseAtual(jogo);
     definirTexturaTile("imagens/PEDRA2.jpg");
 
-    inicializarPersonagem(&jogo->jogador, -3.0f, 1.0f, 0.0f);
     inicializarCamera(&jogo->camera);
 
     if (jogo->modeloPortal.carregar("objetos/minecraft_portal.obj"))
@@ -112,26 +296,19 @@ void inicializarJogo(EstadoJogo *jogo)
     {
         printf("ERRO: Nao foi possivel carregar o modelo OBJ!\n");
     }
-    // Inicializa o array do ceubox para garantir que comece vazio
-    for(int i = 0; i < 6; i++) jogo->ceu[i] = nullptr;
+        for(int i = 0; i < 6; i++) jogo->ceu[i] = nullptr;
 
-    // Carrega cada face e configura o CLAMP_TO_EDGE
-    const char* arquivosceu[] = {"imagens/ceu_frente.jpg", "imagens/ceu_tras.jpg", "imagens/ceu_cima.jpg", "imagens/ceu_baixo.jpg", "imagens/ceu_dir.jpg", "imagens/ceu_esq.jpg"};
+        const char* arquivosceu[] = {"imagens/ceu_frente.jpg", "imagens/ceu_tras.jpg", "imagens/ceu_cima.jpg", "imagens/ceu_baixo.jpg", "imagens/ceu_dir.jpg", "imagens/ceu_esq.jpg"};
     for(int i = 0; i < 6; i++) {
         jogo->ceu[i] = new Textura(arquivosceu[i]);
         jogo->ceu[i]->configurarBordas(true);
     }
 }
 
-// -----------------------------------------------------------
-// Atualização por frame: física, movimento e colisão
-// -----------------------------------------------------------
 void verificarInteracaoPortal()
 {
-    // Se já venceu, não precisa checar de novo
-    if (faseVencida) return;
-    // Acessa o jogo atual e o jogador diretamente
-    EstadoJogo *jogo = jogoAtual;
+        if (faseVencida) return;
+        EstadoJogo *jogo = jogoAtual;
 
     if (!jogo) return;
 
@@ -139,29 +316,35 @@ void verificarInteracaoPortal()
 
     float jogadorZ = jogo->jogador.z;
 
-    // Calcula a distância entre o jogador e o portal (plano X e Z)
+    
+    float deltaX = jogadorX - jogo->portalX;
 
-    float deltaX = jogadorX - PORTAL_X;
-
-    float deltaZ = jogadorZ - PORTAL_Z;
+    float deltaZ = jogadorZ - jogo->portalZ;
 
     float distancia = sqrt(deltaX * deltaX + deltaZ * deltaZ);
 
     float raioColisao = 0.35f;
 
-    if (distancia < raioColisao)
+    if (distancia < raioColisao && jogo->jogador.noChao)
     {
-        faseVencida = true;
-
-        std::cout << "Parabens! Voce venceu a Fase 1!" << std::endl;
+        if (jogo->faseAtual < 7)
+        {
+            jogo->faseAtual++;
+            carregarFaseAtual(jogo);
+            std::cout << "Fase " << jogo->faseAtual << ": alcance o portal novamente." << std::endl;
+        }
+        else
+        {
+            faseVencida = true;
+            std::cout << "Parabens! Voce venceu a Fase 7!" << std::endl;
+        }
     }
 
 }
 
 void atualizarJogo(int valor)
 {
-    (void)valor; // exigido pela assinatura do glutTimerFunc, não usado aqui
-
+    (void)valor; 
     EstadoJogo *jogo = jogoAtual;
     Personagem &jogador = jogo->jogador;
 
@@ -169,50 +352,68 @@ void atualizarJogo(int valor)
     float deltaTempo = (tempoAtualMs - jogo->ultimoTempoMs) / 1000.0f;
     jogo->ultimoTempoMs = tempoAtualMs;
 
-    // Limita deltaTempo para evitar "saltos" grandes em travamentos
-    if (deltaTempo > 0.1f)
+        if (deltaTempo > 0.1f)
         deltaTempo = 0.1f;
 
-    // Plataformas que caem: armadilha cede quando o jogador chega
-    // perto; as demais desabam depois que ele já passou por cima
-    atualizarComportamentoTiles(deltaTempo, jogador.x);
-
-    // Movimento horizontal a partir das teclas pressionadas
     const EstadoInput &input = obterEstadoInput();
-    jogador.andando = false;
 
-    if (input.frente) // W -> anda para a frente na ponte (aumenta X)
+    if (input.proximaFase && jogo->faseAtual < 7)
     {
-        jogador.x += VELOCIDADE_ANDAR * deltaTempo;
-        jogador.direcaoGraus = 90.0f;
+        jogo->faseAtual++;
+        carregarFaseAtual(jogo);
+    }
+    else if (input.faseAnterior && jogo->faseAtual > 1)
+    {
+        jogo->faseAtual--;
+        carregarFaseAtual(jogo);
+    }
+
+    if (faseVencida || jogo->vidas <= 0)
+    {
+        if (input.reiniciar)
+            reiniciarJogoCompleto(jogo);
+
+        glutPostRedisplay();
+        glutTimerFunc(16, atualizarJogo, 0);
+        return;
+    }
+
+            atualizarComportamentoTiles(deltaTempo, jogador.x);
+
+        jogador.andando = false;
+    float direcaoMovimento = jogo->controlesInvertidos ? -1.0f : 1.0f;
+
+    if (input.frente)     {
+        jogador.x += VELOCIDADE_ANDAR * deltaTempo * direcaoMovimento;
+        jogador.direcaoGraus = direcaoMovimento > 0.0f ? 90.0f : -90.0f;
         jogador.andando = true;
     }
-    if (input.tras) // S -> anda para trás na ponte (diminui X)
-    {
-        jogador.x -= VELOCIDADE_ANDAR * deltaTempo;
-        jogador.direcaoGraus = -90.0f;
+    if (input.tras)     {
+        jogador.x -= VELOCIDADE_ANDAR * deltaTempo * direcaoMovimento;
+        jogador.direcaoGraus = direcaoMovimento > 0.0f ? -90.0f : 90.0f;
         jogador.andando = true;
     }
-    if (input.esquerda) // A -> vai para o fundo do cenário (diminui Z)
-    {
+    if (input.esquerda)     {
         jogador.z -= VELOCIDADE_ANDAR * deltaTempo;
         jogador.direcaoGraus = 180.0f;
         jogador.andando = true;
     }
-    if (input.direita) // D -> vem para a frente do cenário (aumenta Z)
-    {
+
+    if (input.direita)     {
         jogador.z += VELOCIDADE_ANDAR * deltaTempo;
         jogador.direcaoGraus = 0.0f;
         jogador.andando = true;
     }
 
-    // Física (gravidade + animação de andar)
-    atualizarPersonagem(&jogador, deltaTempo);
+    if (jogo->faseAtual == 6 && !jogo->portalTeletransportado && jogador.x >= 9.0f)
+    {
+        jogo->portalX = -3.0f;
+        jogo->portalTeletransportado = true;
+    }
 
-    // --- Colisão com o chão/plataformas ---
-    // Só verifica pouso quando o personagem está caindo ou parado
-    // (velocidadeY <= 0), para não "grudar" no tile ao subir no pulo
-    if (jogador.velocidadeY <= 0.0f)
+        atualizarPersonagem(&jogador, deltaTempo);
+
+                if (jogador.velocidadeY <= 0.0f)
     {
         int idx = tileSobPersonagem(jogador.x, jogador.y, jogador.z);
 
@@ -222,13 +423,11 @@ void atualizarJogo(int valor)
 
             if (t.tipo == ARMADILHA) 
             {
-            // Se for armadilha, o personagem não pousa (noChao = false)
-                jogador.noChao = false;
+                            jogador.noChao = false;
             }
             else 
             {
-            // Se for ESTATICO ou RASTRO, ele pousa normalmente
-                jogador.y = t.y + 0.1f + 0.5f + 0.001f;
+                            jogador.y = t.y + 0.1f + 0.5f + 0.001f;
                 jogador.velocidadeY = 0.0f;
                 jogador.noChao = true;
             }
@@ -239,8 +438,7 @@ void atualizarJogo(int valor)
     }
     }
 
-    // Caiu do mapa (Y muito baixo) -> reinicia fase
-    if (jogador.y < -10.0f)
+        if (jogador.y < -10.0f)
     {
         reiniciarFase(jogo);
     }
@@ -248,20 +446,14 @@ void atualizarJogo(int valor)
     verificarInteracaoPortal();
 
     glutPostRedisplay();
-    glutTimerFunc(16, atualizarJogo, 0); // ~60 fps
-}
+    glutTimerFunc(16, atualizarJogo, 0); }
 
-// -----------------------------------------------------------
-// Desenho da cena
-// -----------------------------------------------------------
 void desenharCena(const EstadoJogo *jogo)
 {
     aplicarCamera(&jogo->camera, &jogo->jogador);
 
-    //Desenha o Skybox
-    glPushMatrix();
-    // Centraliza o Skybox no jogador, já que a câmera orbita ao redor dele
-    glTranslatef(jogo->jogador.x, jogo->jogador.y, jogo->jogador.z);
+        glPushMatrix();
+        glTranslatef(jogo->jogador.x, jogo->jogador.y, jogo->jogador.z);
     
     desenharSkybox(jogo, 500.0f); 
     glPopMatrix();
@@ -272,43 +464,20 @@ void desenharCena(const EstadoJogo *jogo)
 
     desenharMapa();
 
+    desenharSombraPersonagem(&jogo->jogador);
+
     glDisable(GL_TEXTURE_2D);
     glDisable(GL_COLOR_MATERIAL);
-
-    GLfloat especularBoneco[] = {0.8f, 0.8f, 0.8f, 1.0f};
-    glMaterialfv(GL_FRONT, GL_SPECULAR, especularBoneco);
-    glMateriali(GL_FRONT, GL_SHININESS, 100);
 
     desenharPersonagem(&jogo->jogador);
 
 
-    desenharPortal(jogo->modeloPortal, jogo->texturaPortal);
+    desenharPortal(jogo->modeloPortal, jogo->texturaPortal, jogo->portalX, jogo->portalZ);
 
-     if (faseVencida) ////////////////
-    {
-        // Desativa iluminação temporariamente para o texto não sofrer com sombras
-        glDisable(GL_LIGHTING);
-
-        // Define a cor do texto
-        glColor3f(1.0f, 0.0f, 0.0f);
-
-        // Posiciona o texto um pouco acima da cabeça do jogador
-        // (Adicionamos +2.0f no Y para o texto flutuar acima do boneco)
-        glRasterPos3f(jogo->jogador.x, jogo->jogador.y + 2.0f, jogo->jogador.z);
-
-        std::string mensagem = "FASE 1 CONCLUIDA!";
-        for (char c : mensagem)
-        {
-            glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
-        }
-
-        // Reativa a iluminação para o próximo frame continuar correto
-        glEnable(GL_LIGHTING);
-    }
+    desenharInterface(jogo);
 }
 
 
-//skybox
 
 void desenharSkybox(const EstadoJogo *jogo, float s) {
     
@@ -318,9 +487,7 @@ void desenharSkybox(const EstadoJogo *jogo, float s) {
     glDisable(GL_CULL_FACE);
     glColor3f(1.0f, 1.0f, 1.0f);
 
-    // Cada face recebe sua textura
-    // Frente (+Z)
-    jogo->ceu[0]->use();
+            jogo->ceu[0]->use();
     glBegin(GL_QUADS);
         glTexCoord2f(0,0); glVertex3f(-s, -s,  s);
         glTexCoord2f(1,0); glVertex3f( s, -s,  s);
@@ -328,8 +495,7 @@ void desenharSkybox(const EstadoJogo *jogo, float s) {
         glTexCoord2f(0,1); glVertex3f(-s,  s,  s);
     glEnd();
 
-    // Trás (-Z)
-    jogo->ceu[1]->use();
+        jogo->ceu[1]->use();
     glBegin(GL_QUADS);
         glTexCoord2f(1,0); glVertex3f(-s, -s, -s);
         glTexCoord2f(0,0); glVertex3f( s, -s, -s);
@@ -337,8 +503,7 @@ void desenharSkybox(const EstadoJogo *jogo, float s) {
         glTexCoord2f(1,1); glVertex3f(-s,  s, -s);
     glEnd();
 
-    // Cima (+Y)
-    jogo->ceu[2]->use();
+        jogo->ceu[2]->use();
     glBegin(GL_QUADS);
         glTexCoord2f(0,0); glVertex3f(-s,  s, -s);
         glTexCoord2f(1,0); glVertex3f( s,  s, -s);
@@ -346,8 +511,7 @@ void desenharSkybox(const EstadoJogo *jogo, float s) {
         glTexCoord2f(0,1); glVertex3f(-s,  s,  s);
     glEnd();
 
-    // Baixo (-Y)
-    jogo->ceu[3]->use();
+        jogo->ceu[3]->use();
     glBegin(GL_QUADS);
         glTexCoord2f(0,1); glVertex3f(-s, -s, -s);
         glTexCoord2f(1,1); glVertex3f( s, -s, -s);
@@ -355,8 +519,7 @@ void desenharSkybox(const EstadoJogo *jogo, float s) {
         glTexCoord2f(0,0); glVertex3f(-s, -s,  s);
     glEnd();
 
-    // Direita (+X)
-    jogo->ceu[4]->use();
+        jogo->ceu[4]->use();
     glBegin(GL_QUADS);
         glTexCoord2f(0,0); glVertex3f( s, -s, -s);
         glTexCoord2f(1,0); glVertex3f( s, -s,  s);
@@ -364,8 +527,7 @@ void desenharSkybox(const EstadoJogo *jogo, float s) {
         glTexCoord2f(0,1); glVertex3f( s,  s, -s);
     glEnd();
 
-    // Esquerda (-X)
-    jogo->ceu[5]->use();
+        jogo->ceu[5]->use();
     glBegin(GL_QUADS);
         glTexCoord2f(1,0); glVertex3f(-s, -s, -s);
         glTexCoord2f(0,0); glVertex3f(-s, -s,  s);
@@ -385,4 +547,8 @@ void finalizarJogo(EstadoJogo *jogo) {
             jogo->ceu[i] = nullptr;
         }
     }
+
+    delete jogo->texturaPortal;
+    jogo->texturaPortal = nullptr;
+    liberarTexturaTile();
 }

@@ -23,7 +23,7 @@ void display()
 
 void redimensionar(int largura, int altura)
 {
-    glViewport(0, 0, largura, altura);
+    redimensionarCamera(largura, altura);
 }
 
 // ===========================================================
@@ -34,7 +34,7 @@ int main(int argc, char **argv)
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
     glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT);
-    glutCreateWindow("Level Devil 3D");
+    glutCreateWindow("Escape Run");
 
     glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
 

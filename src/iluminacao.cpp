@@ -5,18 +5,20 @@
 #include <GL/glut.h>
 #endif
 
+static const GLfloat posicaoLuzCena[] = {2.0f, 5.0f, 3.0f, 1.0f};
+
 void configurarIluminacao()
 {
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
 
-    GLfloat luzAmbiente[] = {0.3f, 0.3f, 0.3f, 1.0f};
+    GLfloat luzAmbiente[] = {0.28f, 0.28f, 0.28f, 1.0f};
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, luzAmbiente);
 
     GLfloat luzDifusa[] = {0.8f, 0.8f, 0.8f, 1.0f};
     glLightfv(GL_LIGHT0, GL_DIFFUSE, luzDifusa);
 
-    GLfloat luzEspecular[] = {1.0f, 1.0f, 1.0f, 1.0f};
+    GLfloat luzEspecular[] = {0.65f, 0.65f, 0.65f, 1.0f};
     glLightfv(GL_LIGHT0, GL_SPECULAR, luzEspecular);
 
     atualizarPosicaoLuz();
@@ -34,6 +36,11 @@ void configurarIluminacao()
 
 void atualizarPosicaoLuz()
 {
-    GLfloat posicaoLuz[] = {2.0f, 5.0f, 3.0f, 1.0f};
-    glLightfv(GL_LIGHT0, GL_POSITION, posicaoLuz);
+    glLightfv(GL_LIGHT0, GL_POSITION, posicaoLuzCena);
+}
+
+void obterPosicaoLuz(float posicao[4])
+{
+    for (int i = 0; i < 4; i++)
+        posicao[i] = posicaoLuzCena[i];
 }
